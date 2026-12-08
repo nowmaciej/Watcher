@@ -1,0 +1,73 @@
+﻿# Watch-store sources for the catalog scraper.
+#
+# platform: shopify | shopify_plus | woocommerce
+#   - "shopify" and "shopify_plus" share the same /products.json endpoint;
+#     the "plus" label is informational only.
+#   - "woocommerce" uses the public Store API (/wp-json/wc/store/v1/products).
+#
+# Pagination arguments applied by the fetcher:
+#   shopify      -> ?limit=250&page=N     (250 products per page)
+#   woocommerce  -> ?per_page=100&page=N  (100 products per page)
+#
+# The fetcher walks pages until a page returns no new products.
+
+defaults:
+  shopify:
+    limit: 250
+    page_start: 1
+  woocommerce:
+    per_page: 100
+    page_start: 1
+
+stores:
+  - name: timex
+    platform: shopify            # listed as WooCommerce, but /products.json is a Shopify endpoint
+    products_url: https://timex.com/products.json
+
+  - name: daniel-wellington
+    platform: shopify
+    products_url: https://www.danielwellington.com/products.json
+
+  - name: vince-ro-collective
+    platform: shopify
+    products_url: https://vincerocollective.com/products.json
+
+  - name: vaer-watches
+    platform: shopify
+    products_url: https://www.vaerwatches.com/products.json
+    fetcher: curl            # Shopify returns 429 to httpx's TLS fingerprint
+
+  - name: topwatch
+    platform: woocommerce
+    # topwatch.co.za redirects to topwatch.com; the Store API lives at the root
+    # (no /ZA prefix). Browser-like headers avoid the WAF's default-UA 403.
+    products_url: https://topwatch.com/wp-json/wc/store/v1/products
+    fetcher: curl            # Cloudflare blocks httpx's TLS fingerprint; system curl works
+    headers:
+      User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+      Accept: "application/json, text/plain, */*"
+      Accept-Language: "en-US,en;q=0.9"
+      Referer: "https://topwatch.com/"
+
+  - name: teddy-baldassarre
+    platform: shopify_plus
+    products_url: https://teddybaldassarre.com/products.json
+    fetcher: curl
+
+  - name: windup-watch-shop
+    platform: shopify
+    products_url: https://windupwatchshop.com/products.json
+
+  - name: long-island-watch
+    platform: shopify
+    products_url: https://longislandwatch.com/products.json
+
+  - name: gnomon-watches
+    platform: shopify
+    products_url: https://www.gnomonwatches.com/products.json
+    fetcher: curl
+
+  - name: watches-com
+    platform: shopify
+    products_url: https://www.watches.com/products.json
+    fetcher: curl
