@@ -1,0 +1,8 @@
+/data/catalog.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/data/facets.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*
+  X-Content-Type-Options: nosniff

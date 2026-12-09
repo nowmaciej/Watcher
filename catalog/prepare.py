@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,15 @@ import pandas as pd
 from watcher.features import classify_product_kind
 
 from .fx import fetch_fx_rates, resolve_currencies, to_eur
-from .schema import CATALOG_COLUMNS, NUMERIC_COLUMNS, PRODUCT_KINDS
+from .schema import (
+    CASE_MATERIALS,
+    CATALOG_COLUMNS,
+    CRYSTALS,
+    DIAL_COLORS,
+    MOVEMENTS,
+    NUMERIC_COLUMNS,
+    PRODUCT_KINDS,
+)
 
 STRING_FEATURE_COLUMNS = (
     "movement",
@@ -117,16 +126,131 @@ def write_parquet(rows: list[dict[str, Any]], path: Path) -> pd.DataFrame:
     return frame
 
 
+WEB_COLUMNS = (
+    "store",
+    "product_id",
+    "title",
+    "maker",
+    "product_kind",
+    "url",
+    "image",
+    "price_eur",
+    "currency",
+    "available",
+    "movement",
+    "case_material",
+    "crystal",
+    "case_size_mm",
+    "water_resistance_m",
+    "dial_color",
+)
+
+
+def _web_value(value: Any) -> Any:
+    if pd.isna(value):
+        return None
+    if hasattr(value, "item"):
+        return value.item()
+    return value
+
+
+def build_facets(frame: pd.DataFrame) -> dict[str, Any]:
+    def distinct(column: str) -> list[str]:
+        return sorted(
+            {str(v) for v in frame[column].dropna().tolist() if str(v)},
+            key=str.lower,
+        )
+
+    def ordered(canonical: tuple[str, ...], present: set[str]) -> list[str]:
+        return [v for v in canonical if v in present]
+
+    movement_present = set(distinct("movement"))
+    material_present = set(distinct("case_material"))
+    crystal_present = set(distinct("crystal"))
+    dial_present = set(distinct("dial_color"))
+    kind_present = set(distinct("product_kind"))
+
+    price_min = frame["price_eur"].min()
+    price_max = frame["price_eur"].max()
+    size_min = frame["case_size_mm"].min()
+    size_max = frame["case_size_mm"].max()
+    water_max = frame["water_resistance_m"].max()
+    by_kind = frame["product_kind"].value_counts().to_dict()
+
+    return {
+        "makers": distinct("maker"),
+        "movements": ordered(MOVEMENTS, movement_present),
+        "case_materials": ordered(CASE_MATERIALS, material_present),
+        "crystals": ordered(CRYSTALS, crystal_present),
+        "dial_colors": ordered(DIAL_COLORS, dial_present),
+        "product_kinds": [k for k in PRODUCT_KINDS if k in kind_present],
+        "price_min": _web_value(price_min),
+        "price_max": _web_value(price_max),
+        "case_size_min": _web_value(size_min),
+        "case_size_max": _web_value(size_max),
+        "water_resistance_max": _web_value(water_max),
+        "total": int(len(frame)),
+        "stores": int(frame["store"].nunique()),
+        "by_kind": {str(k): int(v) for k, v in by_kind.items()},
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def write_web(frame: pd.DataFrame, site_dir: Path) -> dict[str, Path]:
+    out = site_dir / "data"
+    out.mkdir(parents=True, exist_ok=True)
+
+    web = frame[[column for column in WEB_COLUMNS if column in frame.columns]].copy()
+    for column in ("price_eur", "case_size_mm"):
+        if column in web:
+            web[column] = web[column].round(2)
+    for column in ("water_resistance_m",):
+        if column in web:
+            web[column] = web[column].astype("Int64")
+    web = web.where(pd.notna(web), None)
+
+    records = []
+    for row in web.to_dict(orient="records"):
+        clean = {}
+        for key, value in row.items():
+            if isinstance(value, (pd.Timestamp,)):
+                clean[key] = str(value)
+            elif pd.api.types.is_scalar(value) and pd.isna(value):
+                clean[key] = None
+            elif hasattr(value, "item") and not isinstance(value, (str, bytes)):
+                clean[key] = value.item()
+            else:
+                clean[key] = value
+        records.append(clean)
+
+    catalog_path = out / "catalog.json"
+    facets_path = out / "facets.json"
+    catalog_path.write_text(
+        json.dumps(records, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    facets_path.write_text(
+        json.dumps(build_facets(frame), ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return {"catalog_json": catalog_path, "facets_json": facets_path}
+
+
 def prepare(
     data_dir: Path = Path("data"),
     allow_network: bool = True,
     force_fx: bool = False,
+    web_dir: Path | None = None,
 ) -> dict[str, Any]:
     records = _load_catalog(data_dir)
     currencies = resolve_currencies(records, data_dir, allow_network=allow_network)
     fx = fetch_fx_rates(data_dir, allow_network=allow_network, force=force_fx)
     rows = build_rows(records, currencies, fx)
     frame = write_parquet(rows, data_dir / "catalog.parquet")
+
+    web_paths: dict[str, Path] = {}
+    if web_dir is not None:
+        web_paths = write_web(frame, web_dir)
 
     by_kind = frame["product_kind"].value_counts().to_dict()
     priced = int(frame["price_eur"].notna().sum())
@@ -141,13 +265,14 @@ def prepare(
         "missing_price_eur": len(frame) - priced,
         "price_eur_min": _number(frame["price_eur"].min()),
         "price_eur_max": _number(frame["price_eur"].max()),
+        "web_paths": web_paths,
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="catalog.prepare",
-        description="Build data/catalog.parquet from data/catalog.json.",
+        description="Build data/catalog.parquet (and optional web JSON) from data/catalog.json.",
     )
     parser.add_argument(
         "--data-dir", type=Path, default=Path("data"), help="directory with catalog.json"
@@ -162,12 +287,19 @@ def main() -> None:
         action="store_true",
         help="ignore the cached FX file and refetch rates",
     )
+    parser.add_argument(
+        "--web-dir",
+        type=Path,
+        default=None,
+        help="also write static web data (catalog.json + facets.json) to this directory",
+    )
     args = parser.parse_args()
 
     stats = prepare(
         data_dir=args.data_dir,
         allow_network=not args.no_network,
         force_fx=args.force_fx,
+        web_dir=args.web_dir,
     )
 
     print(f"Wrote {stats['path']} ({stats['rows']} rows)")
@@ -179,6 +311,8 @@ def main() -> None:
         f"(missing {stats['missing_price_eur']}); "
         f"range {stats['price_eur_min']} - {stats['price_eur_max']}"
     )
+    for name, path in (stats.get("web_paths") or {}).items():
+        print(f"  {name}: {path}")
 
 
 if __name__ == "__main__":

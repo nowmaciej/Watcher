@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Finder</title>
+    <meta
+      name="description"
+      content="Filter a scraped watch catalog by movement, case material, crystal, size, water resistance and EUR price."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <div>
+          <h1>Watch Finder</h1>
+          <p class="sub">Filter the scraped catalog. Prices are normalized to EUR.</p>
+        </div>
+        <div id="status" class="status">Loading catalog…</div>
+      </div>
+    </header>
+
+    <main class="wrap layout">
+      <aside class="sidebar card" aria-label="Filters">
+        <form id="filters" autocomplete="off">
+          <div class="field">
+            <label for="search">Search</label>
+            <input
+              id="search"
+              type="search"
+              placeholder="diver, GMT, Seiko, blue dial"
+            />
+          </div>
+
+          <details class="group" open>
+            <summary>Product kind</summary>
+            <div id="kindGroup" class="checks"></div>
+          </details>
+          <label class="check inline">
+            <input id="inStock" type="checkbox" checked /> In stock only
+          </label>
+
+          <details class="group" open>
+            <summary>Movement</summary>
+            <div id="movementGroup" class="checks"></div>
+          </details>
+          <details class="group">
+            <summary>Case material</summary>
+            <div id="materialGroup" class="checks"></div>
+          </details>
+          <details class="group">
+            <summary>Crystal</summary>
+            <div id="crystalGroup" class="checks"></div>
+          </details>
+          <details class="group">
+            <summary>Dial colour</summary>
+            <div id="dialGroup" class="checks"></div>
+          </details>
+
+          <div class="field">
+            <label for="makerSearch">Maker</label>
+            <input id="makerSearch" type="search" placeholder="Filter makers…" />
+            <select id="maker" multiple size="6"></select>
+          </div>
+
+          <div class="field two">
+            <div>
+              <label for="sizeMin">Case min (mm)</label>
+              <input id="sizeMin" type="number" step="1" min="0" placeholder="any" />
+            </div>
+            <div>
+              <label for="sizeMax">Case max (mm)</label>
+              <input id="sizeMax" type="number" step="1" min="0" placeholder="any" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="waterMin">Min water resistance (m)</label>
+            <input id="waterMin" type="number" step="50" min="0" placeholder="any" />
+          </div>
+
+          <div class="field two">
+            <div>
+              <label for="priceMin">Price min (€)</label>
+              <input id="priceMin" type="number" step="50" min="0" placeholder="any" />
+            </div>
+            <div>
+              <label for="priceMax">Price max (€)</label>
+              <input id="priceMax" type="number" step="50" min="0" placeholder="any" />
+            </div>
+          </div>
+
+          <label class="check inline">
+            <input id="unknown" type="checkbox" /> Include unknown specs
+          </label>
+
+          <hr />
+
+          <div class="field">
+            <label for="sort">Sort by</label>
+            <select id="sort">
+              <option value="price_eur">Price (EUR)</option>
+              <option value="case_size_mm">Case size (mm)</option>
+              <option value="water_resistance_m">Water resistance (m)</option>
+              <option value="title">Title</option>
+            </select>
+          </div>
+          <label class="check inline">
+            <input id="desc" type="checkbox" /> Descending
+          </label>
+
+          <div class="field">
+            <label for="limit">Max results</label>
+            <select id="limit">
+              <option>50</option>
+              <option selected>100</option>
+              <option>250</option>
+              <option>500</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+
+          <button type="button" id="reset" class="reset">Reset filters</button>
+        </form>
+      </aside>
+
+      <section class="results">
+        <div id="metrics" class="metrics"></div>
+
+        <div class="toolbar">
+          <div class="viewtoggle" role="group" aria-label="View">
+            <button type="button" data-view="table" class="active">Table</button>
+            <button type="button" data-view="cards">Cards</button>
+          </div>
+          <button type="button" id="download" class="secondary">
+            Download CSV
+          </button>
+        </div>
+
+        <div id="error" class="error" hidden></div>
+        <div id="empty" class="empty" hidden>
+          No watches match these filters. Try widening the search.
+        </div>
+
+        <div id="tableWrap" class="table-wrap card"></div>
+        <p id="tableNote" class="note" hidden></p>
+        <div id="cardsWrap" class="cards" hidden></div>
+        <p id="cardsNote" class="note" hidden></p>
+      </section>
+    </main>
+
+    <footer class="wrap footer">
+      <span id="stamp"></span>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

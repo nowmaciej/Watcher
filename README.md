@@ -98,6 +98,36 @@ converted to EUR**.
 - Spec coverage is partial in the scraped data; enable **Include unknown specs**
   to keep products where the selected spec is missing.
 
+## Static web app (Cloudflare Pages)
+
+The same filters also run as a dependency-free static site under `site/`. There
+is no Python server at runtime: `app.js` fetches the exported JSON snapshot and
+filters it in the browser.
+
+```powershell
+# 1. Rebuild the parquet and export the committed web snapshot
+.\.venv\Scripts\python.exe -m catalog.prepare --web-dir site
+
+# 2. Preview locally (serve the folder, do not open index.html as file://)
+.\.venv\Scripts\python.exe -m http.server 8000 --directory site
+# http://localhost:8000/
+```
+
+`site/data/catalog.json` (~4.4 MB) and `site/data/facets.json` are committed, so
+Cloudflare Pages can deploy the branch directly with **no build command**:
+
+- Framework preset: **None**
+- Build command: *(empty)*
+- Build output directory: `site`
+- Root directory: *(repository root)*
+
+`wrangler.toml` records the same output directory for Wrangler CLI deploys:
+`npx wrangler pages deploy site --project-name watcher`.
+
+Refresh the snapshot after a new scrape with
+`python -m catalog.prepare --web-dir site` and commit the changed JSON files;
+Pages then publishes them on the next deployment.
+
 ## Configuration (`stores.yaml`)
 
 ```yaml
@@ -187,6 +217,8 @@ pages with no network requests, which is useful after a rate-limited run.
 | `app.py` | Streamlit filter UI |
 | `stores.yaml` | Store list and per-store options |
 | `data/` | Catalog outputs, caches and raw pages |
+| `site/` | Static Cloudflare Pages app (`index.html`, `styles.css`, `app.js`, committed JSON snapshot in `site/data/`) |
+| `wrangler.toml` | Pages output directory for Wrangler CLI deploys |
 | `first_page.py` | Fetch only the first page of every store (smoke test) |
 
 ## `catalog.prepare` options
@@ -194,6 +226,7 @@ pages with no network requests, which is useful after a rate-limited run.
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--data-dir` | `data` | Directory containing `catalog.json` |
+| `--web-dir` | *(none)* | Also export the static-site snapshot (`catalog.json` + `facets.json`) to this directory (e.g. `site`) |
 | `--no-network` | off | Skip currency detection and FX fetch (use cache/fallback) |
 | `--force-fx` | off | Ignore the cached FX file and refetch rates |
 
